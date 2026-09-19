@@ -5,7 +5,7 @@ Footer { background: #1a2d3b; }
 #tasks-panel { width: 1fr; min-width: 20; padding: 1; }
 #view-title { text-style: bold; color: #73daca; height: 2; }
 #search { margin-bottom: 1; height: 3; border: tall #30485a; }
-#tasks { height: 1fr; background: #101821; }
+#tasks { height: 1fr; background: #101821; scrollbar-gutter: stable; }
 #tasks > .datatable--header { background: #223342; color: #c5d8e5; }
 #tasks > .datatable--cursor { background: #264e60; color: #ffffff; }
 #empty { height: 2; color: #92a6b6; }
@@ -20,6 +20,10 @@ Footer { background: #1a2d3b; }
 .narrow #nav-panel { display: none; }
 .narrow.show-nav #nav-panel { display: block; width: 1fr; }
 .narrow.show-nav #tasks-panel { display: none; }
+.short #tasks-panel, .short #nav-panel { padding: 0 1; }
+.short #view-title, .short #nav-title, .short #empty { height: 1; }
+.short #search { margin-bottom: 0; }
+.short #sync-status { height: 1; }
 ModalScreen { align: center middle; background: #081119 80%; }
 #editor-dialog, #info-dialog, #confirm-dialog { width: 76; max-width: 95%; max-height: 95%; border: round #5ac9b7; background: #182733; padding: 1 2; }
 #editor-dialog { height: 40; }

@@ -19,6 +19,8 @@ def parser():
     p.add_argument("--interval", type=int, default=60, metavar="SEGUNDOS", help="Actualización automática (mínimo 30; predeterminado 60)")
     p.add_argument("--view", help="Vista inicial: today, overdue, upcoming, all, agenda, project:ID o tag:NOMBRE")
     p.add_argument("--timezone", help="Zona IANA, por ejemplo America/Tijuana; por defecto la del equipo")
+    p.add_argument("--icons", choices=("auto", "plain", "unicode"), default="auto",
+                   help="Iconos: auto usa marcadores de texto en Byobu/tmux; unicode conserva los emojis")
     commands = p.add_subparsers(dest="command")
     commands.add_parser("login", help="Introducir token oculto y guardarlo en el almacén seguro del sistema")
     commands.add_parser("check", help="Comprobar conexión mediante lectura; no modifica tareas")
@@ -98,7 +100,8 @@ def main(argv=None):
         api = None if args.demo else TickTickAPI(token)
         try:
             service = Service(api, store, demo=args.demo)
-            await TickTickApp(service, interval=args.interval, view=args.view, timezone_name=args.timezone).run_async()
+            await TickTickApp(service, interval=args.interval, view=args.view,
+                             timezone_name=args.timezone, icons=args.icons).run_async()
         finally:
             if api:
                 await api.close()

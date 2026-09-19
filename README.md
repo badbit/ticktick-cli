@@ -15,6 +15,7 @@ maximizada o en una ventana de Byobu. Usa la **API pública oficial** de TickTic
 - Copia local para consulta sin conexión; reconexión con espera creciente.
 - Detalles ocultos en ventanas menores de 112 columnas, accesibles con Enter.
 - En ventanas menores de 64 columnas, `l` abre la navegación.
+- En ventanas menores de 18 filas, se compactan los márgenes y encabezados para mantener visibles las tareas.
 
 ## Instalación
 
@@ -90,6 +91,13 @@ en la zona de la tarea; las tareas con hora se muestran en la zona de visualizac
 | ? / q | Ayuda / salir |
 
 Los atajos no dependen de F2/F3/F4/F6/F9, utilizadas por Byobu.
+
+Dentro de Byobu/tmux o GNU Screen, los emojis se muestran como marcadores `*` para
+evitar bordes desalineados cuando la terminal y el multiplexor calculan anchos
+distintos. Esto afecta solo al dibujo: los nombres, el contenido y los valores del
+editor se conservan íntegros. `--icons unicode` permite mostrar los emojis originales;
+`--icons plain` fuerza los marcadores también fuera de Byobu. Las listas largas se
+abrevian en una sola línea en la navegación.
 
 ## Sincronización y límites de esta entrega
 

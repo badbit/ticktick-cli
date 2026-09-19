@@ -57,6 +57,60 @@ async def test_initial_size_and_columns(service, width):
         assert len(app.query_one("#tasks", DataTable).columns) == (4 if width >= 120 else 3)
 
 
+@pytest.mark.parametrize("width", [55, 64, 80, 100, 112, 119, 120, 140])
+async def test_loaded_tasks_fit_without_horizontal_scrolling(service, width):
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(width, 24)) as pilot:
+        await pilot.pause()
+        task = service.snapshot["tasks"][0]
+        service.snapshot["tasks"] = [dict(task, id=f"loaded-{i}") for i in range(80)]
+        app.render_snapshot()
+        await pilot.pause()
+        table = app.query_one("#tasks", DataTable)
+        assert table.row_count == 80
+        assert table.show_vertical_scrollbar
+        assert table.virtual_size.width <= table.scrollable_content_region.width
+        assert not table.show_horizontal_scrollbar
+        await pilot.press("end")
+        selected = app.selected_id
+        scroll = table.scroll_y
+        app.action_refresh()
+        await pilot.pause()
+        assert app.selected_id == selected
+        assert table.scroll_y == scroll
+
+
+@pytest.mark.parametrize("initial_height", [12, 24])
+async def test_short_terminal_keeps_tasks_search_and_navigation_usable(service, initial_height):
+    task = service.snapshot["tasks"][0]
+    service.snapshot["tasks"] = [dict(task, id=f"loaded-{i}") for i in range(80)]
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(80, initial_height)) as pilot:
+        await pilot.pause()
+        table = app.query_one("#tasks", DataTable)
+        await pilot.press("down")
+        selected = app.selected_id
+        for width, height in [(80, 12), (55, 12), (140, 12), (80, 24)]:
+            await pilot.resize_terminal(width, height)
+            await pilot.pause()
+            assert app.selected_id == selected
+            assert table.scrollable_content_region.height >= table.header_height + 3
+            assert not table.show_horizontal_scrollbar
+            assert table.region.bottom <= app.query_one("#sync-status").region.y
+        await pilot.resize_terminal(55, 12)
+        await pilot.press("slash", *"no existe")
+        assert table.row_count == 0
+        await pilot.press("escape")
+        assert table.row_count == 80
+        await pilot.press("l")
+        assert app.query_one("#nav-panel").display
+        await pilot.press("home", "enter")
+        await pilot.pause()
+        assert app.query_one("#tasks-panel").display
+        assert table.scrollable_content_region.height >= table.header_height + 3
+        assert not table.show_horizontal_scrollbar
+
+
 async def test_create_edit_complete_through_keyboard(service):
     app = TickTickApp(service, view="all")
     async with app.run_test(size=(140, 46)) as pilot:

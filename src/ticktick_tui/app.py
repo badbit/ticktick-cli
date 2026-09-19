@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime
+import os
 
 from rich.text import Text
 from textual import on, work
@@ -14,6 +15,7 @@ from textual.widgets.option_list import Option
 
 from .api import APIError
 from .model import PRIORITIES, VIEWS, due_label, select_tasks, zone
+from .terminal import PlainIconsFilter
 
 
 def details_text(task, project_names, tz):
@@ -47,6 +49,14 @@ class MainScreen(Screen):
     def on_resize(self, event):
         self.set_class(event.size.width < 112, "compact")
         self.set_class(event.size.width < 64, "narrow")
+        self.set_class(event.size.height < 18, "short")
+        if self.app.is_mounted:
+            self.app.call_after_refresh(self.app.render_snapshot)
+
+
+class TaskTable(DataTable):
+    def on_resize(self, event):
+        # Panel visibility and padding can change independently of terminal width.
         if self.app.is_mounted:
             self.app.call_after_refresh(self.app.render_snapshot)
 
@@ -260,7 +270,12 @@ class TickTickApp(App):
                 Binding("question_mark", "help", "Ayuda"), Binding("q", "quit", "Salir"),
                 Binding("escape", "clear_search", show=False)]
 
-    def __init__(self, service, *, interval=60, view=None, timezone_name=None):
+    def __init__(self, service, *, interval=60, view=None, timezone_name=None, icons="auto"):
+        self._plain_icons_filter = PlainIconsFilter(
+            enabled=icons == "plain" or (
+                icons == "auto" and bool(os.environ.get("TMUX") or os.environ.get("STY"))
+            )
+        )
         super().__init__()
         self.service = service
         self.interval = interval
@@ -275,13 +290,17 @@ class TickTickApp(App):
         self._mutating = False
         self._message = "Demostración · datos ficticios" if service.demo else "Conectando…"
 
+    def get_line_filters(self):
+        filters = super().get_line_filters()
+        return [*filters, self._plain_icons_filter] if self._plain_icons_filter.enabled else filters
+
     def compose(self):
         yield Header(show_clock=True)
         with Horizontal(id="workspace"):
             with Vertical(id="tasks-panel"):
                 yield Static("", id="view-title", markup=False)
                 yield Input(placeholder="Buscar en esta vista… · Esc para limpiar", id="search")
-                yield DataTable(id="tasks", cursor_type="row", zebra_stripes=True)
+                yield TaskTable(id="tasks", cursor_type="row", zebra_stripes=True)
                 yield Static("", id="empty", markup=False)
             with VerticalScroll(id="details-panel"):
                 yield Static("", id="details", markup=False)
@@ -298,6 +317,7 @@ class TickTickApp(App):
         self.theme = "textual-dark"
         self.screen.set_class(self.size.width < 112, "compact")
         self.screen.set_class(self.size.width < 64, "narrow")
+        self.screen.set_class(self.size.height < 18, "short")
         if self.service.demo:
             self.sub_title = "DEMOSTRACIÓN · datos ficticios"
         self.render_snapshot()
@@ -321,7 +341,8 @@ class TickTickApp(App):
         if nav != self._nav_signature:
             options = self.query_one("#navigation", OptionList)
             options.clear_options()
-            options.add_options([Option(Text(label), id=key) for key, label in nav])
+            options.add_options([Option(Text(label, no_wrap=True, overflow="ellipsis"), id=key)
+                                 for key, label in nav])
             if self.view not in dict(nav):
                 self.view = "today"
             options.highlighted = [key for key, _ in nav].index(self.view)
@@ -333,19 +354,22 @@ class TickTickApp(App):
         table = self.query_one("#tasks", DataTable)
         rows = [(t["id"], str(t.get("title", "")), due_label(t, self.tz),
                  self.project_names.get(t.get("projectId"), "—"), t.get("priority", 0)) for t in self.tasks]
-        available = self.size.width - 2 - (27 if self.size.width >= 64 else 0) - (34 if self.size.width >= 112 else 0)
-        show_project = self.size.width >= 120
-        title_width = max(10, available - (41 if show_project else 19))
-        signature = (rows, title_width, show_project)
+        # Use the laid-out viewport, excluding padding, borders and scrollbar gutter.
+        available = table.scrollable_content_region.width
+        show_project = self.size.width >= 120 and available >= 47
+        columns = [("", 1), ("Tarea", 0), ("Vence", 12)]
+        if show_project:
+            columns.append(("Lista", 16))
+        title_width = max(1, available - sum(width for _, width in columns)
+                          - 2 * table.cell_padding * len(columns))
+        columns[1] = ("Tarea", title_width)
+        signature = (rows, columns)
         if signature != self._rows_signature:
             previous_id, previous_row = self.selected_id, table.cursor_row
             previous_scroll = table.scroll_y
             table.clear(columns=True)
-            table.add_column("", width=1)
-            table.add_column("Tarea", width=title_width)
-            table.add_column("Vence", width=12)
-            if show_project:
-                table.add_column("Lista", width=16)
+            for label, width in columns:
+                table.add_column(label, width=width)
             for task_id, title, due, project, priority in rows:
                 marker = Text("!" if priority == 5 else "•" if priority else "○",
                               style={5: "bold red", 3: "yellow", 1: "cyan"}.get(priority, "dim"))
