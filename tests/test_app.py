@@ -131,6 +131,7 @@ async def test_create_edit_complete_through_keyboard(service):
     async with app.run_test(size=(140, 46)) as pilot:
         await pilot.pause()
         await pilot.press("n")
+        await pilot.pause()
         assert isinstance(app.screen, TaskEditor)
         await pilot.press(*"Prueba nueva")
         app.screen.query_one("#task-content", TextArea).text = "Notas que deben conservarse"
@@ -219,7 +220,9 @@ async def test_uncertain_save_keeps_editor_and_blocks_second_write(service, monk
     app = TickTickApp(service, view="all")
     async with app.run_test(size=(130, 44)) as pilot:
         await pilot.pause()
-        await pilot.press("n", *"Un intento", "ctrl+s")
+        await pilot.press("n")
+        await pilot.pause()  # let the editor mount/focus before typing (slow Windows runners)
+        await pilot.press(*"Un intento", "ctrl+s")
         await pilot.pause()
         assert isinstance(app.screen, TaskEditor)
         assert app.screen.query_one("#task-title", Input).value == "Un intento"
@@ -252,7 +255,9 @@ async def test_editor_unblocks_after_refresh_confirms_state(service, monkeypatch
     app = TickTickApp(service, view="all")
     async with app.run_test(size=(130, 44)) as pilot:
         await pilot.pause()
-        await pilot.press("n", *"Un intento", "ctrl+s")
+        await pilot.press("n")
+        await pilot.pause()  # let the editor mount/focus before typing (slow Windows runners)
+        await pilot.press(*"Un intento", "ctrl+s")
         await pilot.pause()
         assert isinstance(app.screen, TaskEditor)
         assert app.screen.blocked
