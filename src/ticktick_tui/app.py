@@ -9,6 +9,7 @@ from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, OptionList, Select, Static, TextArea
 from textual.widgets.option_list import Option
@@ -417,9 +418,17 @@ class TickTickApp(App):
         return next((t for t in self.tasks if t["id"] == self.selected_id), None)
 
     def show_details(self):
+        if not self.is_mounted:
+            return
         text = details_text(self.current_task(), self.project_names, self.tz)
         if text != self._last_details:
-            self.query_one("#details", Static).update(text)
+            try:
+                self.query_one("#details", Static).update(text)
+            except NoMatches:
+                # A cursor event can arrive while screens are being
+                # pushed/popped or unmounted (seen on slow Windows CI);
+                # the next render will refresh the details then.
+                return
             self._last_details = text
 
     def update_status(self):
