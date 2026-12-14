@@ -53,10 +53,7 @@ async def test_initial_size_and_columns(service, width):
         await pilot.pause()
         assert app.query_one("#details-panel").display == (width >= 112)
         assert app.query_one("#nav-panel").display == (width >= 64)
-        _t = app.query_one("#tasks", DataTable)
-        print(f"DIAG size={app.size} screen={app.screen.size} region={_t.region} "
-              f"scr={_t.scrollable_content_region} cols={len(_t.columns)}")
-        assert len(_t.columns) == (4 if width >= 120 else 3)
+        assert len(app.query_one("#tasks", DataTable).columns) == (4 if width >= 120 else 3)
 
 
 async def test_project_column_appears_and_disappears_on_resize(service):

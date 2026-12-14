@@ -366,8 +366,20 @@ class TickTickApp(App):
         rows = [(t["id"], str(t.get("title", "")), due_label(t, self.tz),
                  self.project_names.get(t.get("projectId"), "—"), t.get("priority", 0)) for t in self.tasks]
         # Use the laid-out viewport, excluding padding, borders and scrollbar gutter.
-        available = table.scrollable_content_region.width
-        show_project = self.size.width >= 120 and available >= 47
+        laid_out = table.scrollable_content_region.width
+        available = laid_out
+        # Decide the project column from the terminal width alone: with the
+        # fixed side panels (shown from 112/64 columns) a >=120-column
+        # terminal always leaves a wide enough table viewport, whereas the
+        # laid-out width is still 0 on the first render on some platforms
+        # (Windows) and would wrongly drop the column until the next resize.
+        show_project = self.size.width >= 120
+        if available <= 0:
+            # Transient estimate mirroring app.tcss panel widths/padding;
+            # corrected on the next render once layout assigns real regions
+            # (the signature is not cached for available == 0, see below).
+            panels = (34 if self.size.width >= 112 else 0) + (27 if self.size.width >= 64 else 0)
+            available = max(1, self.size.width - panels - 4)
         columns = [("", 1), ("Tarea", 0), ("Vence", 12)]
         if show_project:
             columns.append(("Lista", 16))
@@ -394,8 +406,8 @@ class TickTickApp(App):
             table.scroll_to(y=previous_scroll, animate=False, force=True)
             self.selected_id = ids[row] if ids else None
             # Do not cache a layout computed before the table had a real
-            # width (available == 0): the next render must recompute columns.
-            self._rows_signature = signature if available > 0 else None
+            # width (laid_out == 0): the next render must recompute columns.
+            self._rows_signature = signature if laid_out > 0 else None
         self.query_one("#empty", Static).update("No hay tareas en esta vista." if not rows else "")
         self.query_one("#empty").display = not rows
         self.show_details()
