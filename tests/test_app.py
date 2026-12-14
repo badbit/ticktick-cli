@@ -56,6 +56,22 @@ async def test_initial_size_and_columns(service, width):
         assert len(app.query_one("#tasks", DataTable).columns) == (4 if width >= 120 else 3)
 
 
+async def test_project_column_appears_and_disappears_on_resize(service):
+    # Regression: on Windows the initial layout emitted no resize event, so
+    # the column choice made before first layout stuck at 3 columns at 140.
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        table = app.query_one("#tasks", DataTable)
+        assert len(table.columns) == 3
+        await pilot.resize_terminal(140, 24)
+        await pilot.pause()
+        assert len(table.columns) == 4
+        await pilot.resize_terminal(80, 24)
+        await pilot.pause()
+        assert len(table.columns) == 3
+
+
 @pytest.mark.parametrize("width", [55, 64, 80, 100, 112, 119, 120, 140])
 async def test_loaded_tasks_fit_without_horizontal_scrolling(service, width):
     app = TickTickApp(service, view="all")

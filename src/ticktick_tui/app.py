@@ -327,6 +327,11 @@ class TickTickApp(App):
         if self.service.demo:
             self.sub_title = "DEMOSTRACIÓN · datos ficticios"
         self.render_snapshot()
+        # The first render can run before layout assigns real regions (the
+        # table viewport width drives the column choice, and on some
+        # platforms no resize event follows the initial layout). Re-render
+        # once the first refresh completes so columns settle at true width.
+        self.call_after_refresh(self.render_snapshot)
         self.query_one("#tasks", DataTable).focus()
         self.set_interval(self.interval, self.action_refresh)
         self.set_interval(20, self.render_snapshot)
@@ -388,7 +393,9 @@ class TickTickApp(App):
             table.move_cursor(row=row, column=0, animate=False, scroll=False)
             table.scroll_to(y=previous_scroll, animate=False, force=True)
             self.selected_id = ids[row] if ids else None
-            self._rows_signature = signature
+            # Do not cache a layout computed before the table had a real
+            # width (available == 0): the next render must recompute columns.
+            self._rows_signature = signature if available > 0 else None
         self.query_one("#empty", Static).update("No hay tareas en esta vista." if not rows else "")
         self.query_one("#empty").display = not rows
         self.show_details()
