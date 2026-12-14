@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "ticktick-terminal"
 version = "0.1.0"
 description = "Cliente de TickTick a pantalla completa para la terminal"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "textual>=8.2,<9", "httpx>=0.28,<1", "platformdirs>=4,<5",

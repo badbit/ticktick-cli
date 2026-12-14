@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
@@ -58,7 +58,7 @@ class TickTickAPI:
                 delay = max(1, int(retry))
             except ValueError:
                 try:
-                    delay = max(1, int((parsedate_to_datetime(retry) - datetime.now(timezone.utc)).total_seconds()))
+                    delay = max(1, int((parsedate_to_datetime(retry) - datetime.now(UTC)).total_seconds()))
                 except (TypeError, ValueError, OverflowError):
                     delay = 60
             raise APIError(f"Límite de TickTick alcanzado. Reintento de lectura en {delay} s.", retry_after=delay)
@@ -99,8 +99,8 @@ class TickTickAPI:
             if isinstance(result, BaseException):
                 raise result
         # Commit a complete snapshot only after every list was successfully read.
-        return {"projects": projects, "tasks": [t for group in results for t in group],
-                "synced_at": datetime.now(timezone.utc).isoformat()}
+        return {"version": 1, "projects": projects, "tasks": [t for group in results for t in group],
+                "synced_at": datetime.now(UTC).isoformat()}
 
     async def task(self, task):
         result = await self.request("GET", f"project/{resource(task['projectId'])}/task/{resource(task['id'])}")

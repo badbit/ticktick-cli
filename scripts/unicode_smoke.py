@@ -1,14 +1,13 @@
 """Comprueba iconos y bordes con datos ficticios en un tmux aislado."""
-from pathlib import Path
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 from ticktick_tui.terminal import plain_icons
-
 
 DEMO = """
 from ticktick_tui.app import TickTickApp
@@ -62,7 +61,7 @@ def main():
             print("UNICODE PASS: 80 tareas con emojis; bordes alineados y marcadores automáticos en tmux.")
             return 0
         finally:
-            subprocess.run([*command, "kill-server"], capture_output=True)
+            subprocess.run([*command, "kill-server"], check=False, capture_output=True)
 
 
 if __name__ == "__main__":

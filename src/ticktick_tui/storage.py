@@ -22,6 +22,9 @@ class Store:
             fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
             os.close(fd)
             if os.name != "nt":
+                # mkdir(mode=...) is subject to umask and does not tighten an
+                # existing directory; enforce both explicitly on POSIX.
+                path.parent.chmod(0o700)
                 path.chmod(0o600)
         self.db = sqlite3.connect(str(path) if path else ":memory:")
         self.db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")

@@ -2,14 +2,18 @@
 
 Fecha: 2026-12-14. Python 3.12.16 en Linux; CI en GitHub Actions.
 
-- 60 pruebas aprobadas con `pytest -q` en local (incluye regresiones de caché corrupta,
-  tokens inválidos, fechas no textuales/zonas inválidas, validación CLI y
-  semántica de fechas del editor).
-- CI verde en los 6 jobs: Ubuntu, macOS y Windows con Python 3.11 y 3.12
-  (`.github/workflows/tests.yml`). En Windows se corrigieron dos fallos que
-  solo aparecían allí: la columna de proyecto no aparecía al abrir a 140
-  columnas y `show_details()` lanzaba `NoMatches` con eventos de cursor
-  durante el redimensionado.
+- 69 pruebas aprobadas con `pytest -q` en local, en Python 3.12 y 3.14 (incluye
+  regresiones de caché corrupta, tokens inválidos, fechas no textuales/zonas
+  inválidas, validación CLI, semántica de fechas del editor, flujo `login`,
+  `Retry-After` en formato fecha HTTP y permisos de la caché).
+- CI en GitHub Actions (`.github/workflows/tests.yml`, actions v7): Ubuntu, macOS y
+  Windows con Python 3.11–3.14. En Windows se corrigieron dos fallos que solo
+  aparecían allí: la columna de proyecto no aparecía al abrir a 140 columnas y
+  `show_details()` lanzaba `NoMatches` con eventos de cursor durante el redimensionado.
+- El centinela `1970-01-01T00:00:00.000+0000` para borrar la fecha al editar es la
+  convención de otros clientes de TickTick; no aparece en la documentación oficial
+  de la OpenAPI (revisada en developer.ticktick.com), así que sigue pendiente de
+  confirmación contra una cuenta real.
 - Entrada y salida de pantalla completa comprobadas en una terminal PTY.
 - `scripts/terminal_smoke.py`: demostración comprobada en un servidor tmux aislado,
   sin cargar la configuración del usuario: abrir, crear formulario, cancelar y salir.

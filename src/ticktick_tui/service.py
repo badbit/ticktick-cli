@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from uuid import uuid4
 
@@ -24,19 +24,27 @@ def demo_snapshot():
                       "content": "Ejemplo ficticio. El modo demostración no conecta con tu cuenta.",
                       "status": 0, "priority": priority, "tags": [tag], "isAllDay": True,
                       "dueDate": (today + timedelta(days=delta)).isoformat() if delta is not None else None})
-    return {"projects": projects, "tasks": tasks, "synced_at": datetime.now(timezone.utc).isoformat()}
+    return {"version": SNAPSHOT_VERSION, "projects": projects, "tasks": tasks,
+            "synced_at": datetime.now(UTC).isoformat()}
+
+
+SNAPSHOT_VERSION = 1
 
 
 def valid_snapshot(value):
-    """Accept only the snapshot shape the app can render; anything else re-syncs."""
-    if not isinstance(value, dict):
+    """Accept only the snapshot shape the app can render; anything else re-syncs.
+
+    Snapshots without a version predate versioning and are accepted if the
+    shape matches; a newer version is discarded rather than misrendered.
+    """
+    if not isinstance(value, dict) or value.get("version", SNAPSHOT_VERSION) != SNAPSHOT_VERSION:
         return False
     projects, tasks = value.get("projects"), value.get("tasks")
     return (isinstance(projects, list) and all(isinstance(p, dict) and p.get("id") for p in projects)
             and isinstance(tasks, list) and all(isinstance(t, dict) and t.get("id") for t in tasks))
 
 
-EMPTY_SNAPSHOT = {"projects": [], "tasks": [], "synced_at": None}
+EMPTY_SNAPSHOT = {"version": SNAPSHOT_VERSION, "projects": [], "tasks": [], "synced_at": None}
 
 
 class Service:
@@ -59,7 +67,7 @@ class Service:
                 return False
             try:
                 snapshot = deepcopy(self.snapshot) if self.demo else await self.api.snapshot()
-                snapshot["synced_at"] = datetime.now(timezone.utc).isoformat()
+                snapshot["synced_at"] = datetime.now(UTC).isoformat()
                 self.store.put("snapshot", snapshot)
                 self.snapshot, self.online = snapshot, True
                 self.failures = 0

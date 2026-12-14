@@ -229,6 +229,42 @@ async def test_uncertain_save_keeps_editor_and_blocks_second_write(service, monk
         await pilot.press("escape")
 
 
+async def test_read_only_project_blocks_editing_too(service):
+    for project in service.snapshot["projects"]:
+        project["permission"] = "read"
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("e")
+        assert not isinstance(app.screen, TaskEditor)
+
+
+async def test_editor_unblocks_after_refresh_confirms_state(service, monkeypatch):
+    calls = []
+
+    async def fail(*args):
+        raise APIError("Resultado incierto.", uncertain=True)
+
+    async def ok(*args):
+        calls.append(args)
+
+    monkeypatch.setattr(service, "mutate", fail)
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(130, 44)) as pilot:
+        await pilot.pause()
+        await pilot.press("n", *"Un intento", "ctrl+s")
+        await pilot.pause()
+        assert isinstance(app.screen, TaskEditor)
+        assert app.screen.blocked
+        # A later successful refresh confirms server state (new synced_at).
+        service.snapshot["synced_at"] = "2999-01-01T00:00:00+00:00"
+        monkeypatch.setattr(service, "mutate", ok)
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert len(calls) == 1
+        assert not isinstance(app.screen, TaskEditor)
+
+
 async def test_markup_in_task_is_plain_text_and_read_only_guard(service):
     task = service.snapshot["tasks"][0]
     task["title"] = "[red]Literal[/red]"

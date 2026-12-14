@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from getpass import getpass
 import sqlite3
 import sys
+from getpass import getpass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import __version__
@@ -79,7 +79,7 @@ def main(argv=None):
             return 1
         try:
             save_token(token)
-        except Exception:
+        except Exception:  # noqa: BLE001 - keyring backends raise diverse errors; message is the contract
             print("No se pudo guardar el token en el almacén seguro del sistema.", file=sys.stderr)
             return 1
         print(f"Conexión comprobada ({count} listas). Token guardado en el almacén del sistema.")

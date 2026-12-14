@@ -1,11 +1,10 @@
 """Display-only compatibility for terminals with inconsistent emoji widths."""
-from functools import lru_cache
 import re
+from functools import lru_cache
 
 from rich.cells import cell_len, set_cell_size
 from rich.segment import Segment
 from textual.filter import LineFilter
-
 
 # Include joiners, variation selectors, modifiers and emoji tag sequences.
 # Keep accents, CJK, box drawing and ordinary punctuation intact.

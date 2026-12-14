@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import os
 from copy import deepcopy
 from datetime import datetime
-import os
 
 from rich.text import Text
 from textual import on, work
@@ -11,7 +11,18 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, OptionList, Select, Static, TextArea
+from textual.widgets import (
+    Button,
+    DataTable,
+    Footer,
+    Header,
+    Input,
+    Label,
+    OptionList,
+    Select,
+    Static,
+    TextArea,
+)
 from textual.widgets.option_list import Option
 
 from .api import APIError
@@ -63,7 +74,7 @@ class TaskTable(DataTable):
 
 
 class InfoScreen(ModalScreen):
-    BINDINGS = [("escape", "dismiss", "Cerrar")]
+    BINDINGS = [("escape", "dismiss", "Cerrar")]  # noqa: RUF012 - Textual class-level bindings
 
     def __init__(self, content):
         super().__init__()
@@ -81,7 +92,7 @@ class InfoScreen(ModalScreen):
 
 
 class ConfirmScreen(ModalScreen[bool]):
-    BINDINGS = [("escape", "cancel", "Cancelar")]
+    BINDINGS = [("escape", "cancel", "Cancelar")]  # noqa: RUF012 - Textual class-level bindings
 
     def __init__(self, task):
         super().__init__()
@@ -106,7 +117,7 @@ class ConfirmScreen(ModalScreen[bool]):
 
 
 class TaskEditor(ModalScreen[bool]):
-    BINDINGS = [Binding("ctrl+s", "save", "Guardar"), Binding("escape", "cancel", "Cancelar")]
+    BINDINGS = [Binding("ctrl+s", "save", "Guardar"), Binding("escape", "cancel", "Cancelar")]  # noqa: RUF012
 
     def __init__(self, service, tz, *, task=None, project_id=None):
         super().__init__()
@@ -116,10 +127,11 @@ class TaskEditor(ModalScreen[bool]):
         self.project_id = project_id
         self.busy = False
         self.blocked = False
+        self._blocked_synced_at = None
         self.original_due = ""
         if task and isinstance(task.get("dueDate"), str) and task.get("dueDate"):
             try:
-                dt = datetime.fromisoformat(task["dueDate"].replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(task["dueDate"])  # 3.11+ parses trailing Z
                 dt = dt.astimezone(valid_zone(task.get("timeZone")) or tz)
                 self.original_due = dt.strftime("%Y-%m-%d" if task.get("isAllDay") else "%Y-%m-%d %H:%M")
             except (ValueError, TypeError, AttributeError):
@@ -171,7 +183,8 @@ class TaskEditor(ModalScreen[bool]):
         due = self.query_one("#task-due", Input).value.strip()
         if due != self.original_due:
             if not due:
-                # Documented TickTick sentinel for clearing an existing date.
+                # TickTick sentinel for clearing an existing date (third-party
+                # client convention; absent from the official OpenAPI docs).
                 # Also clear isAllDay so a stale all-day flag cannot resurrect
                 # the 1970 sentinel as a real (overdue) date after refresh.
                 fields.update(dueDate="1970-01-01T00:00:00.000+0000", isAllDay=False)
@@ -186,7 +199,7 @@ class TaskEditor(ModalScreen[bool]):
                     task_zone = valid_zone(task.get("timeZone")) or self.tz
                     parsed = parsed.replace(tzinfo=task_zone)
                     if isinstance(task.get("startDate"), str) and task.get("startDate"):
-                        start = datetime.fromisoformat(task["startDate"].replace("Z", "+00:00"))
+                        start = datetime.fromisoformat(task["startDate"])
                         if start.tzinfo is None:
                             start = start.replace(tzinfo=task_zone)
                         if parsed < start:
@@ -207,8 +220,18 @@ class TaskEditor(ModalScreen[bool]):
 
     @work(group="save-task", exit_on_error=False)
     async def action_save(self):
-        if self.busy or self.blocked:
+        if self.busy:
             return
+        if self.blocked:
+            # Blocked after an uncertain outcome: allow retrying only once a
+            # later successful refresh (new synced_at, uncertainty cleared)
+            # has confirmed the server state, instead of staying stuck.
+            svc = self.service
+            if not (svc.online and not svc.uncertain
+                    and svc.snapshot.get("synced_at") != self._blocked_synced_at):
+                return
+            self.blocked = False
+            self.query_one("#save", Button).disabled = False
         try:
             fields = self.collect()
         except ValueError as exc:
@@ -225,9 +248,11 @@ class TaskEditor(ModalScreen[bool]):
         except APIError as exc:
             self.query_one("#editor-error", Static).update(str(exc))
             self.blocked = exc.uncertain
-        except Exception:
+            self._blocked_synced_at = self.service.snapshot.get("synced_at") if self.blocked else None
+        except Exception:  # noqa: BLE001 - worker boundary: report, never crash the editor
             self.query_one("#editor-error", Static).update("No se confirmó el guardado. Conserva tu texto y comprueba TickTick.")
             self.blocked = True
+            self._blocked_synced_at = self.service.snapshot.get("synced_at")
         else:
             self.dismiss(True)
         finally:
@@ -271,7 +296,7 @@ class TickTickApp(App):
     TITLE = "TickTick Terminal"
     ENABLE_COMMAND_PALETTE = False
     CSS_PATH = "app.tcss"
-    BINDINGS = [Binding("n", "new", "Nueva"), Binding("e", "edit", "Editar"),
+    BINDINGS = [Binding("n", "new", "Nueva"), Binding("e", "edit", "Editar"),  # noqa: RUF012 - Textual bindings
                 Binding("x", "complete", "Completar"), Binding("slash", "search", "Buscar"),
                 Binding("r", "refresh", "Actualizar"), Binding("l", "lists", "Listas"),
                 Binding("question_mark", "help", "Ayuda"), Binding("q", "quit", "Salir"),
@@ -500,7 +525,7 @@ class TickTickApp(App):
                 self.render_snapshot()
         except APIError as exc:
             self._message = str(exc)
-        except Exception:
+        except Exception:  # noqa: BLE001 - background worker: surface status, keep last cache
             self.service.online = False
             self._message = "No se pudo actualizar la copia local. Comprueba la conexión y el espacio disponible."
         finally:
@@ -555,7 +580,7 @@ class TickTickApp(App):
             self.notify("Tarea completada en TickTick." if not self.service.demo else "Ejemplo completado.")
         except APIError as exc:
             self.notify(str(exc), severity="error", timeout=12)
-        except Exception:
+        except Exception:  # noqa: BLE001 - worker boundary: notify, never crash the UI
             self.notify("No se confirmó la operación. Actualiza y comprueba TickTick.", severity="error")
         finally:
             self._mutating = False

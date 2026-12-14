@@ -1,11 +1,11 @@
 """Prueba aislada de la demostración en tmux. No toca sesiones existentes."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 
 def main():

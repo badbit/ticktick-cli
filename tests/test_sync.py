@@ -1,5 +1,9 @@
-from datetime import date
 import json
+import os
+import stat
+import time
+from datetime import date
+from email.utils import formatdate
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -124,9 +128,44 @@ def test_corrupt_cache_row_falls_back_instead_of_crashing(tmp_path):
 def test_misshapen_stored_snapshot_falls_back_to_empty(store):
     store.put("snapshot", {"foo": 1})
     service = Service(None, store)
-    assert service.snapshot == {"projects": [], "tasks": [], "synced_at": None}
+    assert service.snapshot == {"version": 1, "projects": [], "tasks": [], "synced_at": None}
     store.put("snapshot", [{"not": "a dict"}])
     assert Service(None, store).snapshot["tasks"] == []
+
+
+def test_snapshot_versioning(store):
+    # Pre-versioning snapshots (no "version" key) with a valid shape are kept.
+    store.put("snapshot", {"projects": [{"id": "a"}], "tasks": []})
+    assert Service(None, store).snapshot["projects"] == [{"id": "a"}]
+    # A future version is discarded and re-synced instead of misrendered.
+    store.put("snapshot", {"version": 99, "projects": [{"id": "a"}], "tasks": [], "synced_at": "x"})
+    assert Service(None, store).snapshot["projects"] == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions only")
+def test_store_tightens_directory_and_file_permissions(tmp_path):
+    directory = tmp_path / "data"
+    directory.mkdir()
+    directory.chmod(0o755)
+    store = Store(directory / "cache.sqlite3")
+    try:
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE((directory / "cache.sqlite3").stat().st_mode) == 0o600
+    finally:
+        store.close()
+
+
+async def test_retry_after_http_date_and_naive_date(api, respx_mock):
+    future = formatdate(time.time() + 120, usegmt=True)
+    respx_mock.get(API_URL + "project").respond(429, headers={"Retry-After": future})
+    with pytest.raises(APIError) as err:
+        await api.snapshot()
+    assert 100 < err.value.retry_after <= 120
+    respx_mock.get(API_URL + "project").respond(
+        429, headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00"})
+    with pytest.raises(APIError) as err:
+        await api.snapshot()
+    assert err.value.retry_after == 60  # naive HTTP-date: safe fallback
 
 
 def test_non_string_due_date_and_bad_task_zone_are_unrecognised():

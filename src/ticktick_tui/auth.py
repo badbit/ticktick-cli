@@ -16,18 +16,19 @@ def get_token():
         return token
     try:
         return (keyring.get_password(SERVICE, ACCOUNT) or "").strip() or None
-    except Exception:
+    except Exception:  # noqa: BLE001 - any keyring backend failure means "no token available"
         return None
 
 
 def save_token(token):
     token = token.strip()
-    # No plaintext fallback: only native credential vaults.
+    # No plaintext fallback: only native credential vaults. Exact module
+    # match (not a prefix) so look-alike backend modules do not qualify.
     backend = keyring.get_keyring()
-    allowed = ("keyring.backends.SecretService", "keyring.backends.macOS", "keyring.backends.Windows")
+    allowed = {"keyring.backends.SecretService", "keyring.backends.macOS", "keyring.backends.Windows"}
     if backend.__class__.__module__ == "keyring.backends.chainer":
-        backend = next((b for b in backend.backends if b.__class__.__module__.startswith(allowed)), None)
-    if backend is None or not backend.__class__.__module__.startswith(allowed):
+        backend = next((b for b in backend.backends if b.__class__.__module__ in allowed), None)
+    if backend is None or backend.__class__.__module__ not in allowed:
         raise RuntimeError("No hay un almacén seguro disponible. Usa TICKTICK_API_TOKEN en esta sesión.")
     backend.set_password(SERVICE, ACCOUNT, token)
 

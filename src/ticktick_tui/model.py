@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -31,8 +31,8 @@ def zone(name: str | None = None):
         return explicit
     try:
         return get_localzone()
-    except Exception:
-        return datetime.now().astimezone().tzinfo or timezone.utc
+    except Exception:  # noqa: BLE001 - tzlocal raises backend-specific errors; UTC fallback is safe
+        return datetime.now().astimezone().tzinfo or UTC
 
 
 def task_datetime(task: Task, tz=None) -> datetime | None:
@@ -43,7 +43,7 @@ def task_datetime(task: Task, tz=None) -> datetime | None:
     if task.get("timeZone") and task_zone is None:
         return None  # Unrecognised task zone: show "Fecha no reconocida", don't guess.
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)  # 3.11+ parses trailing Z and +0000
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=task_zone or zone())
         # All-day dates are calendar dates in the task zone, not in the viewer zone.
@@ -69,10 +69,12 @@ def select_tasks(tasks: list[Task], view: str, search: str = "", tz=None,
                  today: date | None = None) -> list[Task]:
     today = today or datetime.now(tz or zone()).date()
     selected = []
+    needle = search.casefold()
     for task in tasks:
         if task.get("status", 0) != 0:
             continue
-        day = day_of(task, tz)
+        dt = task_datetime(task, tz)
+        day = dt.date() if dt else None
         if view == "today" and not (day and day <= today):
             continue
         if view == "overdue" and not (day and day < today):
@@ -85,12 +87,13 @@ def select_tasks(tasks: list[Task], view: str, search: str = "", tz=None,
             continue
         if view.startswith("tag:") and view[4:] not in (task.get("tags") or []):
             continue
-        haystack = " ".join(str(task.get(k) or "") for k in ("title", "content", "desc", "tags"))
-        if search.casefold() not in haystack.casefold():
-            continue
-        selected.append(task)
-    return sorted(selected, key=lambda t: (
-        day_of(t, tz) or date.max,
-        (task_datetime(t, tz).strftime("%H:%M") if task_datetime(t, tz) else ""),
-        -int(t.get("priority") or 0), t.get("sortOrder") or 0, str(t.get("id")),
-    ))
+        if needle:
+            haystack = " ".join(str(task.get(k) or "") for k in ("title", "content", "desc", "tags"))
+            if needle not in haystack.casefold():
+                continue
+        # Parse each date once and reuse it as the sort key.
+        selected.append((day or date.max, dt.strftime("%H:%M") if dt else "",
+                         -int(task.get("priority") or 0), task.get("sortOrder") or 0,
+                         str(task.get("id")), task))
+    selected.sort(key=lambda item: item[:5])
+    return [item[5] for item in selected]
