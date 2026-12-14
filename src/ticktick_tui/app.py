@@ -183,8 +183,8 @@ class TaskEditor(ModalScreen[bool]):
         due = self.query_one("#task-due", Input).value.strip()
         if due != self.original_due:
             if not due:
-                # TickTick sentinel for clearing an existing date (third-party
-                # client convention; absent from the official OpenAPI docs).
+                # TickTick sentinel for clearing an existing date (verified
+                # against a real account: the server returns dueDate=None).
                 # Also clear isAllDay so a stale all-day flag cannot resurrect
                 # the 1970 sentinel as a real (overdue) date after refresh.
                 fields.update(dueDate="1970-01-01T00:00:00.000+0000", isAllDay=False)

@@ -10,10 +10,11 @@ Fecha: 2026-12-14. Python 3.12.16 en Linux; CI en GitHub Actions.
   Windows con Python 3.11–3.14. En Windows se corrigieron dos fallos que solo
   aparecían allí: la columna de proyecto no aparecía al abrir a 140 columnas y
   `show_details()` lanzaba `NoMatches` con eventos de cursor durante el redimensionado.
-- El centinela `1970-01-01T00:00:00.000+0000` para borrar la fecha al editar es la
-  convención de otros clientes de TickTick; no aparece en la documentación oficial
-  de la OpenAPI (revisada en developer.ticktick.com), así que sigue pendiente de
-  confirmación contra una cuenta real.
+- El centinela `1970-01-01T00:00:00.000+0000` para borrar la fecha al editar quedó
+  **confirmado contra una cuenta real** el 2026-12-14 con `scripts/verify_clear_date.py`:
+  crea una tarea desechable, borra su fecha, la relee del servidor (`dueDate=None`)
+  y la completa para no dejarla pendiente. No aparece en la documentación oficial
+  de la OpenAPI, pero el servidor lo interpreta como "sin fecha".
 - Entrada y salida de pantalla completa comprobadas en una terminal PTY.
 - `scripts/terminal_smoke.py`: demostración comprobada en un servidor tmux aislado,
   sin cargar la configuración del usuario: abrir, crear formulario, cancelar y salir.
@@ -25,9 +26,10 @@ Fecha: 2026-12-14. Python 3.12.16 en Linux; CI en GitHub Actions.
 
 ## Límites de la comprobación
 
-No había un token configurado para este cliente al terminar. Las operaciones HTTP se
-validaron con respuestas simuladas, no contra una cuenta real. No se crearon, editaron ni
-completaron tareas reales. Para comprobar la cuenta: `ticktick-tui login`,
+La única operación de escritura confirmada contra una cuenta real es el borrado de
+fecha descrito arriba (tarea desechable, ya completada). El resto de operaciones HTTP
+(crear, editar otros campos, completar) se validaron con respuestas simuladas, no
+contra una cuenta real. Para comprobar la cuenta: `ticktick-tui login`,
 `ticktick-tui check` y después abrir la interfaz.
 
 Las comprobaciones manuales anteriores (PTY, tmux, wheel y capturas) están hechas solo
