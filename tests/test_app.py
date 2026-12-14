@@ -1,7 +1,6 @@
-from copy import deepcopy
 
 import pytest
-from textual.widgets import Button, DataTable, Input, OptionList, Static, TextArea
+from textual.widgets import Button, DataTable, Input, TextArea
 
 from ticktick_tui.api import APIError
 from ticktick_tui.app import ConfirmScreen, InfoScreen, TaskEditor, TickTickApp
@@ -159,6 +158,37 @@ async def test_editor_preserves_untouched_fields(service):
         await pilot.pause()
         editor.query_one("#task-title", Input).value = "Solo cambia título"
         assert editor.collect() == {"title": "Solo cambia título"}
+        await pilot.press("escape")
+
+
+async def test_editor_clearing_date_also_clears_is_all_day(service):
+    task = service.snapshot["tasks"][0]
+    task.update(isAllDay=True, dueDate="2026-09-12T00:00:00+0000", timeZone="UTC")
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(130, 44)) as pilot:
+        await pilot.pause()
+        editor = TaskEditor(service, app.tz, task=dict(task))
+        app.push_screen(editor)
+        await pilot.pause()
+        editor.query_one("#task-due", Input).value = ""
+        assert editor.collect() == {"dueDate": "1970-01-01T00:00:00.000+0000", "isAllDay": False}
+        await pilot.press("escape")
+
+
+async def test_editor_date_only_on_timed_task_keeps_original_time(service):
+    task = service.snapshot["tasks"][0]
+    task.update(isAllDay=False, dueDate="2026-09-12T12:30:00+0000", timeZone="UTC")
+    app = TickTickApp(service, view="all")
+    async with app.run_test(size=(130, 44)) as pilot:
+        await pilot.pause()
+        editor = TaskEditor(service, app.tz, task=dict(task))
+        app.push_screen(editor)
+        await pilot.pause()
+        assert editor.original_due.endswith(" 12:30")
+        editor.query_one("#task-due", Input).value = "2026-09-20"
+        changes = editor.collect()
+        assert changes["dueDate"].startswith("2026-09-20T12:30:00")
+        assert changes.get("isAllDay", False) is False
         await pilot.press("escape")
 
 

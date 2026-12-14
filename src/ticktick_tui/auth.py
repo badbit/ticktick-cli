@@ -9,16 +9,19 @@ ACCOUNT = "api-token"
 
 
 def get_token():
+    # Precedence: the environment variable wins over the login keyring entry,
+    # so a stale exported TICKTICK_API_TOKEN shadows a freshly saved token.
     token = os.environ.get("TICKTICK_API_TOKEN", "").strip()
     if token:
         return token
     try:
-        return keyring.get_password(SERVICE, ACCOUNT)
+        return (keyring.get_password(SERVICE, ACCOUNT) or "").strip() or None
     except Exception:
         return None
 
 
 def save_token(token):
+    token = token.strip()
     # No plaintext fallback: only native credential vaults.
     backend = keyring.get_keyring()
     allowed = ("keyring.backends.SecretService", "keyring.backends.macOS", "keyring.backends.Windows")

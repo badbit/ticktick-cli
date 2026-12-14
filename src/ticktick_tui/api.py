@@ -27,6 +27,11 @@ def resource(value: str) -> str:
 
 class TickTickAPI:
     def __init__(self, token: str, *, transport=None):
+        # httpx raises (UnicodeEncodeError/ValueError) on non-ASCII or control
+        # characters in headers; surface that as APIError so callers show a
+        # clean message instead of a traceback.
+        if not token or not token.isascii() or any(c.isspace() or ord(c) < 0x20 for c in token):
+            raise APIError("Token no válido: debe ser texto ASCII sin espacios ni saltos de línea.")
         self.client = httpx.AsyncClient(
             base_url=API_URL, headers={"Authorization": f"Bearer {token}"},
             timeout=httpx.Timeout(20, connect=10), transport=transport,

@@ -14,7 +14,7 @@ from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Opt
 from textual.widgets.option_list import Option
 
 from .api import APIError
-from .model import PRIORITIES, VIEWS, due_label, select_tasks, zone
+from .model import PRIORITIES, VIEWS, due_label, select_tasks, valid_zone, zone
 from .terminal import PlainIconsFilter
 
 
@@ -110,18 +110,18 @@ class TaskEditor(ModalScreen[bool]):
     def __init__(self, service, tz, *, task=None, project_id=None):
         super().__init__()
         self.service = service
-        self.tz = zone(task.get("timeZone")) if task and task.get("timeZone") else tz
+        self.tz = (valid_zone(task.get("timeZone")) or tz) if task and task.get("timeZone") else tz
         self.baseline = deepcopy(task)
         self.project_id = project_id
         self.busy = False
         self.blocked = False
         self.original_due = ""
-        if task and task.get("dueDate"):
+        if task and isinstance(task.get("dueDate"), str) and task.get("dueDate"):
             try:
                 dt = datetime.fromisoformat(task["dueDate"].replace("Z", "+00:00"))
-                dt = dt.astimezone(zone(task.get("timeZone")) if task.get("timeZone") else tz)
+                dt = dt.astimezone(valid_zone(task.get("timeZone")) or tz)
                 self.original_due = dt.strftime("%Y-%m-%d" if task.get("isAllDay") else "%Y-%m-%d %H:%M")
-            except ValueError:
+            except (ValueError, TypeError, AttributeError):
                 self.original_due = task["dueDate"]
 
     def compose(self) -> ComposeResult:
@@ -171,14 +171,20 @@ class TaskEditor(ModalScreen[bool]):
         if due != self.original_due:
             if not due:
                 # Documented TickTick sentinel for clearing an existing date.
-                fields["dueDate"] = "1970-01-01T00:00:00.000+0000"
+                # Also clear isAllDay so a stale all-day flag cannot resurrect
+                # the 1970 sentinel as a real (overdue) date after refresh.
+                fields.update(dueDate="1970-01-01T00:00:00.000+0000", isAllDay=False)
             else:
                 try:
-                    all_day = len(due) == 10
-                    parsed = datetime.strptime(due, "%Y-%m-%d" if all_day else "%Y-%m-%d %H:%M")
-                    task_zone = zone(task.get("timeZone")) if task.get("timeZone") else self.tz
+                    # A date-only value on an existing *timed* task keeps its
+                    # original time instead of silently flipping it to all-day.
+                    timed_baseline = bool(self.baseline) and not task.get("isAllDay") and " " in self.original_due
+                    all_day = len(due) == 10 and not timed_baseline
+                    text = due + (self.original_due[10:] if timed_baseline and len(due) == 10 else "")
+                    parsed = datetime.strptime(text, "%Y-%m-%d" if all_day else "%Y-%m-%d %H:%M")
+                    task_zone = valid_zone(task.get("timeZone")) or self.tz
                     parsed = parsed.replace(tzinfo=task_zone)
-                    if task.get("startDate"):
+                    if isinstance(task.get("startDate"), str) and task.get("startDate"):
                         start = datetime.fromisoformat(task["startDate"].replace("Z", "+00:00"))
                         if start.tzinfo is None:
                             start = start.replace(tzinfo=task_zone)
@@ -186,7 +192,7 @@ class TaskEditor(ModalScreen[bool]):
                             raise ValueError("El vencimiento no puede ser anterior al inicio existente.")
                     fields.update(dueDate=parsed.strftime("%Y-%m-%dT%H:%M:%S%z"), isAllDay=all_day,
                                   timeZone=str(task_zone))
-                except ValueError as exc:
+                except (ValueError, TypeError, AttributeError) as exc:
                     raise ValueError("Revisa el vencimiento: AAAA-MM-DD o AAAA-MM-DD HH:MM, posterior al inicio.") from exc
         if self.baseline:
             # Normalize empty optional fields only for comparison; never clear untouched data.

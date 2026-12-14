@@ -1,8 +1,10 @@
 # Validación de la primera versión
 
-Fecha: 2026-09-08. Python 3.12.3 en Linux.
+Fecha: 2026-12-13. Python 3.12.16 en Linux.
 
-- 21 pruebas aprobadas con `pytest -q`.
+- 59 pruebas aprobadas con `pytest -q` (incluye regresiones de caché corrupta,
+  tokens inválidos, fechas no textuales/zonas inválidas, validación CLI y
+  semántica de fechas del editor).
 - Entrada y salida de pantalla completa comprobadas en una terminal PTY.
 - `scripts/terminal_smoke.py`: demostración comprobada en un servidor tmux aislado,
   sin cargar la configuración del usuario: abrir, crear formulario, cancelar y salir.
@@ -20,8 +22,8 @@ completaron tareas reales. Para comprobar la cuenta: `ticktick-tui login`,
 `ticktick-tui check` y después abrir la interfaz.
 
 Las pruebas de macOS y Windows están definidas en `.github/workflows/tests.yml`, pero no se
-han ejecutado en esos sistemas. La carpeta local no tenía un repositorio Git válido ni
-remoto verificable; no se creó historial ni se publicó nada.
+han ejecutado en esos sistemas. El proyecto sí es ya un repositorio Git con remoto
+(`badbit/ticktick-cli`); aun así, las comprobaciones anteriores están hechas solo en Linux.
 
 La entrega cubre tareas, listas para navegación, etiquetas de tareas pendientes, búsqueda,
 detalles y agenda cronológica. Calendario mensual/semanal, hábitos y gestión avanzada

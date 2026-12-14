@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from getpass import getpass
+import sqlite3
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -41,11 +42,13 @@ async def probe(token):
 def main(argv=None):
     p = parser()
     args = p.parse_args(argv)
-    if args.interval < 30:
-        p.error("--interval debe ser de al menos 30 segundos")
-    if args.view and args.view not in VIEWS and not args.view.startswith(("project:", "tag:")):
-        p.error("--view no reconocido")
-    if args.timezone:
+    # NOTE: --interval is only validated on the TUI path (below), so that
+    # `login`/`check` are not rejected over an option they do not use.
+    if args.view:
+        prefix, _, suffix = args.view.partition(":")
+        if args.view not in VIEWS and not (prefix in ("project", "tag") and suffix.strip()):
+            p.error("--view no reconocido (usa today, overdue, upcoming, all, agenda, project:ID o tag:NOMBRE)")
+    if args.timezone is not None:
         try:
             ZoneInfo(args.timezone)
         except (ZoneInfoNotFoundError, ValueError):
@@ -60,16 +63,22 @@ def main(argv=None):
               "El token se introduce aquí de forma oculta; no lo pegues en el chat.")
         try:
             token = getpass("Token de TickTick: ").strip()
-            if not token:
-                raise ValueError("No se introdujo un token.")
+        except (EOFError, KeyboardInterrupt):
+            print("\nInicio de sesión cancelado.", file=sys.stderr)
+            return 1
+        if not token:
+            print("No se introdujo un token.", file=sys.stderr)
+            return 1
+        try:
             count = asyncio.run(probe(token))
-            save_token(token)
-        except (APIError, ValueError, RuntimeError) as exc:
+        except APIError as exc:
             print(str(exc), file=sys.stderr)
             return 1
         except (EOFError, KeyboardInterrupt):
             print("\nInicio de sesión cancelado.", file=sys.stderr)
             return 1
+        try:
+            save_token(token)
         except Exception:
             print("No se pudo guardar el token en el almacén seguro del sistema.", file=sys.stderr)
             return 1
@@ -88,6 +97,8 @@ def main(argv=None):
             return 1
         print(f"Conexión correcta. {count} listas accesibles; no se modificó ninguna tarea.")
         return 0
+    if args.interval < 30:
+        p.error("--interval debe ser de al menos 30 segundos")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Abre la interfaz desde una terminal interactiva (también funciona dentro de Byobu).", file=sys.stderr)
         return 1
@@ -96,20 +107,28 @@ def main(argv=None):
     from .storage import Store, cache_path
 
     async def run():
-        store = Store(None if args.demo else cache_path(token))
-        api = None if args.demo else TickTickAPI(token)
+        store = api = None
         try:
+            store = Store(None if args.demo else cache_path(token))
+            api = None if args.demo else TickTickAPI(token)
             service = Service(api, store, demo=args.demo)
             await TickTickApp(service, interval=args.interval, view=args.view,
                              timezone_name=args.timezone, icons=args.icons).run_async()
         finally:
             if api:
                 await api.close()
-            store.close()
+            if store:
+                store.close()
 
     try:
         asyncio.run(run())
-    except (OSError, KeyboardInterrupt):
+    except APIError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nInterfaz cerrada.", file=sys.stderr)
+        return 1
+    except (OSError, sqlite3.Error):
         print("\nInterfaz cerrada. Si hubo un fallo de disco, comprueba el directorio de datos.", file=sys.stderr)
         return 1
     return 0

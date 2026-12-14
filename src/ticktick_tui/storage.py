@@ -28,7 +28,19 @@ class Store:
 
     def get(self, key, default=None):
         row = self.db.execute("SELECT value FROM state WHERE key = ?", (key,)).fetchone()
-        return json.loads(row[0]) if row else default
+        if not row:
+            return default
+        try:
+            return json.loads(row[0])
+        except (ValueError, TypeError):
+            # A corrupt cache row must not brick startup: drop it and let the
+            # caller fall back to its default (an empty snapshot that re-syncs).
+            try:
+                with self.db:
+                    self.db.execute("DELETE FROM state WHERE key = ?", (key,))
+            except sqlite3.Error:
+                pass
+            return default
 
     def put(self, key, value):
         with self.db:

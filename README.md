@@ -56,6 +56,9 @@ Genera un token y ejecuta:
 guarda en Secret Service (Linux), Keychain (macOS) o Credential Manager (Windows).
 No hay archivo de credenciales en texto plano ni argumento de línea de comandos para tokens.
 En un equipo sin almacén de credenciales se admite la variable `TICKTICK_API_TOKEN`.
+Si la variable está definida, **tiene prioridad** sobre el token guardado por `login`:
+un token antiguo exportado en el shell puede sombrear uno recién guardado (elimínala o
+actualízala si tras `login` la app sigue sin reconocer la cuenta).
 No pegues tu token en el chat, en scripts versionados ni como argumento de un comando.
 
 La autorización de un conector de TickTick dentro de otro programa no se transfiere
@@ -116,6 +119,9 @@ offline. Una escritura sin respuesta se marca como incierta y no se reintenta; c
 TickTick antes de repetirla. Los borradores del formulario son temporales y se pierden al
 cancelar o cerrar el proceso. Los campos no editables, como recurrencias y recordatorios,
 se muestran y no se envían al cambiar únicamente el título o las notas.
+
+Si la caché local está corrupta o tiene un formato no reconocido, se descarta y se
+vuelve a descargar la copia completa al abrir la app (no se pierden datos del servidor).
 
 La caché contiene tareas privadas **sin cifrar** en el directorio de datos de la aplicación
 (`~/.local/share/ticktick-terminal` en Linux; rutas nativas en macOS/Windows), separada por

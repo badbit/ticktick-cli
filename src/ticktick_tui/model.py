@@ -12,30 +12,44 @@ VIEWS = {"today": "Hoy y vencidas", "overdue": "Vencidas", "upcoming": "Próximo
          "all": "Todas las pendientes", "agenda": "Agenda"}
 
 
+def valid_zone(name) -> ZoneInfo | None:
+    """ZoneInfo for an explicit IANA name, or None if absent/invalid/not a string."""
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        return ZoneInfo(name)
+    except (ValueError, ZoneInfoNotFoundError):
+        return None
+
+
 def zone(name: str | None = None):
-    if name:
-        try:
-            return ZoneInfo(name)
-        except (ValueError, ZoneInfoNotFoundError):
-            pass
+    # Viewer-zone helper: an explicit valid name wins, else the local zone.
+    # Per-task code must use valid_zone() so a corrupt task zone is detectable
+    # instead of silently shifting the displayed day.
+    explicit = valid_zone(name)
+    if explicit is not None:
+        return explicit
     try:
         return get_localzone()
-    except (OSError, ZoneInfoNotFoundError):
+    except Exception:
         return datetime.now().astimezone().tzinfo or timezone.utc
 
 
 def task_datetime(task: Task, tz=None) -> datetime | None:
     value = task.get("dueDate") or task.get("startDate")
-    if not value:
+    if not isinstance(value, str) or not value:
         return None
+    task_zone = valid_zone(task.get("timeZone"))
+    if task.get("timeZone") and task_zone is None:
+        return None  # Unrecognised task zone: show "Fecha no reconocida", don't guess.
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=zone(task.get("timeZone")))
+            parsed = parsed.replace(tzinfo=task_zone or zone())
         # All-day dates are calendar dates in the task zone, not in the viewer zone.
-        target = zone(task.get("timeZone")) if task.get("isAllDay") else (tz or zone())
+        target = task_zone if (task.get("isAllDay") and task_zone) else (tz or zone())
         return parsed.astimezone(target)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
         return None
 
 

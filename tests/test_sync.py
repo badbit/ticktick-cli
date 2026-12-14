@@ -1,5 +1,4 @@
-from copy import deepcopy
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 import json
 from zoneinfo import ZoneInfo
 
@@ -110,6 +109,45 @@ def test_calendar_dates_and_upcoming_boundary():
               "timeZone": "UTC", "status": 0} for i in range(8)]
     assert len(select_tasks(tasks, "upcoming", tz=viewer, today=date(2026, 9, 8))) == 7
     assert not select_tasks([{**task, "status": 2}], "all")
+
+
+def test_corrupt_cache_row_falls_back_instead_of_crashing(tmp_path):
+    path = tmp_path / "cache.sqlite3"
+    s = Store(path)
+    s.db.execute("INSERT OR REPLACE INTO state VALUES ('snapshot', '{corrupt')")
+    s.db.commit()
+    assert s.get("snapshot", {"projects": []}) == {"projects": []}
+    assert s.get("snapshot") is None  # corrupt row was dropped, not returned again
+    s.close()
+
+
+def test_misshapen_stored_snapshot_falls_back_to_empty(store):
+    store.put("snapshot", {"foo": 1})
+    service = Service(None, store)
+    assert service.snapshot == {"projects": [], "tasks": [], "synced_at": None}
+    store.put("snapshot", [{"not": "a dict"}])
+    assert Service(None, store).snapshot["tasks"] == []
+
+
+def test_non_string_due_date_and_bad_task_zone_are_unrecognised():
+    for bad in (12345, ["2026-01-01"], {"x": 1}):
+        assert day_of({"dueDate": bad}, ZoneInfo("UTC")) is None
+    assert day_of({"dueDate": "2026-09-09T00:00:00+0000", "timeZone": "Nope/Nowhere",
+                   "isAllDay": True}, ZoneInfo("UTC")) is None
+
+
+def test_invalid_token_raises_apierror_not_httpx_crash():
+    for bad in ("tokén", "token con espacios", "token\nline", ""):
+        with pytest.raises(APIError):
+            TickTickAPI(bad)
+
+
+async def test_demo_mutate_unknown_task_is_apierror(store):
+    service = Service(None, store, demo=True)
+    with pytest.raises(APIError):
+        await service.mutate("complete", {"id": "ghost"})
+    with pytest.raises(APIError):
+        await service.mutate("update", {"id": "ghost"}, {"title": "x"})
 
 
 def test_store_persists_and_separates_tokens(tmp_path):
